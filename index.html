@@ -1,0 +1,543 @@
+﻿<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>WhatsApp Contact Logger</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, sans-serif; }
+  body { background: #111b21; color: #e9edef; height: 100vh; display: flex; overflow: hidden; }
+  
+  /* Scrollbar oscuro */
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: #111b21; }
+  ::-webkit-scrollbar-thumb { background: #2a3942; border-radius: 4px; }
+  ::-webkit-scrollbar-thumb:hover { background: #3b4a54; }
+
+  /* Sidebar */
+  .sidebar { width: 220px; flex-shrink: 0; background: #182229; border-right: 1px solid #2a3942; display: flex; flex-direction: column; padding: 18px 12px; }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px 22px; border-bottom: 1px solid #2a3942; margin-bottom: 16px; }
+  .brand-icon { width: 34px; height: 34px; border-radius: 9px; background: #00a884; display: flex; align-items: center; justify-content: center; font-weight: bold; font-size: 16px; color: #fff; flex-shrink: 0; }
+  .brand-text h1 { font-size: 14px; font-weight: 600; line-height: 1.2; }
+  .brand-text span { font-size: 11px; color: #8696a0; }
+  
+  .nav-btn { display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border: none; border-radius: 8px; background: transparent; color: #aebac1; font-size: 13.5px; cursor: pointer; text-align: left; margin-bottom: 4px; transition: 0.15s; }
+  .nav-btn:hover { background: #202c33; color: #e9edef; }
+  .nav-btn.active { background: #202c33; color: #00a884; font-weight: 600; }
+  
+  .sidebar-footer { margin-top: auto; padding: 10px; background: #202c33; border-radius: 8px; font-size: 12px; color: #8696a0; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: #8696a0; flex-shrink: 0; }
+  .dot.conectado { background: #00a884; box-shadow: 0 0 8px #00a884; }
+  .dot.conectando, .dot.qr { background: #f59e0b; }
+
+  /* Main */
+  .main { flex: 1; display: flex; flex-direction: column; overflow: hidden; min-width: 0; }
+  .topbar { min-height: 64px; background: #182229; border-bottom: 1px solid #2a3942; padding: 10px 24px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .topbar h2 { font-size: 18px; font-weight: 600; white-space: nowrap; }
+  .actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .status-pill { padding: 6px 12px; border-radius: 20px; background: #202c33; font-size: 12.5px; display: flex; align-items: center; gap: 7px; border: 1px solid #2a3942; white-space: nowrap; }
+  .btn { padding: 8px 14px; border-radius: 8px; border: 1px solid #2a3942; background: #202c33; color: #e9edef; font-size: 13px; cursor: pointer; font-weight: 500; transition: 0.15s; white-space: nowrap; }
+  .btn:hover:not(:disabled) { background: #2a3942; }
+  .btn:disabled { opacity: .45; cursor: not-allowed; }
+  .btn-primary { background: #00a884; border-color: #00a884; color: #fff; }
+  .btn-primary:hover:not(:disabled) { background: #02906f; }
+  .btn-danger { background: #dc2626; border-color: #dc2626; color: #fff; }
+  .btn-danger:hover:not(:disabled) { background: #b91c1c; }
+
+  .content { flex: 1; padding: 20px 24px; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; }
+  .section { display: none; flex-direction: column; gap: 18px; min-height: 0; flex: 1; }
+  .section.active { display: flex; }
+
+  .grid-top { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 18px; }
+  @media (max-width: 1050px) {
+    .grid-top { grid-template-columns: 1fr; }
+  }
+
+  .card { background: #182229; border: 1px solid #2a3942; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+  .card h3 { font-size: 14px; color: #aebac1; margin-bottom: 14px; font-weight: 600; }
+
+  .qr-box { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; min-height: 210px; }
+  .qr-box img { width: 200px; height: 200px; border-radius: 12px; border: 4px solid #00a884; background: #fff; padding: 4px; }
+  .qr-placeholder { color: #8696a0; font-size: 13px; line-height: 1.5; max-width: 240px; }
+
+  .pair-box { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; width: 100%; }
+  .pair-box input { width: 100%; padding: 9px 10px; border-radius: 8px; border: 1px solid #2a3942; background: #111b21; color: #e9edef; font-size: 13px; text-align: center; }
+  .pair-box button { width: 100%; padding: 9px 12px; font-size: 13px; justify-content: center; }
+
+  .table-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+  .table-toolbar h3 { margin-bottom: 0; }
+  .search-input { padding: 8px 12px; border-radius: 8px; border: 1px solid #2a3942; background: #111b21; color: #e9edef; font-size: 13px; min-width: 240px; }
+
+  .table-wrap { width: 100%; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th { text-align: left; padding: 9px 10px; color: #8696a0; border-bottom: 1px solid #2a3942; font-weight: 600; white-space: nowrap; }
+  td { padding: 10px; border-bottom: 1px solid #202c33; color: #e9edef; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  tr:hover td { background: #202c33; }
+  .empty-row { color: #8696a0; text-align: center; padding: 28px 0; }
+
+  .log-box { background: #0b141a; border: 1px solid #2a3942; border-radius: 10px; padding: 12px 14px; font-family: Consolas, monospace; font-size: 12.5px; color: #aebac1; min-height: 150px; flex: 1; overflow-y: auto; line-height: 1.6; }
+  .log-line { white-space: pre-wrap; }
+
+  .form-group { margin-bottom: 16px; }
+  .form-group label { display: block; font-size: 13px; color: #aebac1; margin-bottom: 6px; }
+  .form-group input { width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid #2a3942; background: #111b21; color: #e9edef; font-size: 13px; }
+
+  /* Métricas */
+  .metrics-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; }
+  .metric-card { background: #182229; border: 1px solid #2a3942; border-radius: 12px; padding: 18px; display: flex; flex-direction: column; gap: 8px; }
+  .metric-label { font-size: 13px; color: #8696a0; font-weight: 500; }
+  .metric-value { font-size: 32px; font-weight: 700; color: #e9edef; line-height: 1.1; }
+  .metric-sub { font-size: 12.5px; color: #00a884; }
+  .metric-sub.muted { color: #8696a0; }
+  .metric-row { display: flex; justify-content: space-between; align-items: center; font-size: 14px; padding: 6px 0; border-bottom: 1px solid #202c33; }
+  .metric-row:last-child { border-bottom: none; padding-bottom: 0; }
+  .metric-status { font-size: 12.5px; color: #8696a0; }
+
+  /* Toast */
+  .toast { position: fixed; bottom: 20px; right: 20px; background: #202c33; border: 1px solid #00a884; color: #e9edef; padding: 10px 16px; border-radius: 8px; font-size: 13px; opacity: 0; transform: translateY(8px); transition: 0.2s; pointer-events: none; z-index: 10; box-shadow: 0 4px 12px rgba(0,0,0,0.4); }
+  .toast.show { opacity: 1; transform: none; }
+</style>
+</head>
+<body>
+  <div class="sidebar">
+    <div class="brand">
+      <div class="brand-icon">W</div>
+      <div class="brand-text">
+        <h1>WPP Logger</h1>
+        <span>Google Sheets</span>
+      </div>
+    </div>
+    <button class="nav-btn active" onclick="tab('inicio', this)">🏠 Inicio</button>
+    <button class="nav-btn" onclick="tab('contactos', this)">👥 Contactos</button>
+    <button class="nav-btn" onclick="tab('metricas', this)">📊 Métricas</button>
+    <button class="nav-btn" onclick="tab('config', this)">⚙️ Configuración</button>
+    <div class="sidebar-footer">
+      <div class="dot" id="sideDot"></div>
+      <span id="sideStatus">Detenido</span>
+    </div>
+  </div>
+
+  <div class="main">
+    <div class="topbar">
+      <h2 id="pageTitle">Panel de Control</h2>
+      <div class="actions">
+        <div class="status-pill"><div class="dot" id="topDot"></div><span id="topStatus">Detenido</span></div>
+        <button class="btn btn-primary" id="btnIniciar" onclick="ipcRenderer.send('iniciar-bot')">▶ Iniciar</button>
+        <button class="btn btn-danger" id="btnDetener" onclick="ipcRenderer.send('detener-bot')" disabled>■ Detener</button>
+        <button class="btn" onclick="ipcRenderer.send('abrir-sheets')">📊 Google Sheets</button>
+      </div>
+    </div>
+
+    <div class="content">
+      <!-- INICIO -->
+      <div class="section active" id="sec-inicio">
+        <div class="grid-top">
+          <div class="card">
+            <h3>Vinculación</h3>
+            <div class="qr-box" id="qrBox">
+              <div class="qr-placeholder">
+                Hacé clic en <b>Iniciar</b> para QR,<br>
+                o ingresá el número abajo para recibir un código de 8 dígitos.
+              </div>
+            </div>
+            <div class="pair-box">
+              <input type="text" id="inputNumVincular" placeholder="Ej: 5491112345678">
+              <button class="btn btn-primary" onclick="pedirCodigo()">Pedir código de 8 dígitos</button>
+            </div>
+          </div>
+
+          <div class="card">
+            <h3>Últimos Contactos Registrados (esta sesión)</h3>
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Número</th><th>Nombre</th><th>Fecha y hora</th><th>Mensaje</th></tr></thead>
+                <tbody id="tablaRecientes"><tr><td colspan="4" class="empty-row">Todavía no se registraron contactos en esta sesión.</td></tr></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="flex:1;">
+          <h3>Registro de Actividad en Tiempo Real</h3>
+          <div class="log-box" id="logBox"></div>
+        </div>
+      </div>
+
+      <!-- CONTACTOS -->
+      <div class="section" id="sec-contactos">
+        <div class="card" style="flex:1; overflow-y:auto;">
+          <div class="table-toolbar">
+            <h3>Contactos capturados en esta sesión (<span id="contactosCount">0</span>)</h3>
+            <input type="text" id="buscarContacto" class="search-input" placeholder="🔍 Buscar por nombre o número..." oninput="renderTablas()">
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead><tr><th>Número</th><th>Nombre</th><th>Fecha y hora</th><th>Mensaje</th></tr></thead>
+              <tbody id="tablaTodos"><tr><td colspan="4" class="empty-row">Sin registros todavía.</td></tr></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- MÉTRICAS -->
+      <div class="section" id="sec-metricas">
+        <div class="metrics-header">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <label for="m-fecha-select" style="font-size:13px; color:#aebac1;">Ver día:</label>
+            <select id="m-fecha-select" onchange="renderDiaSeleccionado()" style="padding:7px 12px; border-radius:8px; border:1px solid #2a3942; background:#182229; color:#e9edef; font-size:13px;"></select>
+            <span class="metric-status" id="m-estado">Tocá "Actualizar" para consultar Google Sheets.</span>
+          </div>
+          <div class="actions">
+            <button class="btn" onclick="cargarMetricas()">🔄 Actualizar</button>
+            <button class="btn btn-primary" onclick="copiarReporte()">📋 Copiar reporte del día</button>
+          </div>
+        </div>
+
+        <div class="metrics-grid">
+          <div class="metric-card">
+            <div class="metric-label">1. Conversaciones nuevas</div>
+            <div class="metric-value" id="m-total-hoy">0</div>
+            <div class="metric-sub muted" id="m-total-hist">Total histórico: 0</div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-label">2. Por proyecto</div>
+            <div>
+              <div class="metric-row"><span>🔥 ARRASA</span><strong id="m-arrasa">0</strong></div>
+              <div class="metric-row"><span>🎥 WEBINAR 5/01</span><strong id="m-webinar">0</strong></div>
+            </div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-label" id="m-seg-label">3. Seguimientos vs. viejas</div>
+            <div class="metric-value" id="m-seg-value"><span id="m-seg-hoy">0</span> / <span id="m-viejas">0</span></div>
+            <div class="metric-sub" id="m-seg-pct">0% completado</div>
+          </div>
+
+          <div class="metric-card">
+            <div class="metric-label">4. Confirmados por evento</div>
+            <div>
+              <div class="metric-row"><span>✅ Conf. ARRASA</span><strong id="m-conf-arrasa">0</strong></div>
+              <div class="metric-row"><span>✅ Conf. WEB 5/01</span><strong id="m-conf-webinar">0</strong></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card" style="flex:1; overflow-y:auto;">
+          <h3>Historial día por día</h3>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Fecha</th>
+                  <th>Nuevas</th>
+                  <th>ARRASA</th>
+                  <th>WEBINAR 5/01</th>
+                  <th>Seguimientos</th>
+                  <th>Conf. ARRASA</th>
+                  <th>Conf. WEB 5/01</th>
+                </tr>
+              </thead>
+              <tbody id="tablaMetricasDias">
+                <tr><td colspan="7" class="empty-row">Sin datos todavía.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- CONFIG -->
+      <div class="section" id="sec-config">
+        <div class="card" style="max-width:650px;">
+          <h3>Configuración de Google Sheets y Barrido</h3>
+          <div class="form-group">
+            <label>URL de Google Apps Script (/exec)</label>
+            <input type="text" id="cfgUrl" placeholder="https://script.google.com/macros/s/.../exec">
+          </div>
+          <div class="form-group">
+            <label>Horas hacia atrás para revisar al iniciar (0 para desactivar)</label>
+            <input type="number" id="cfgHoras" min="0" max="168">
+          </div>
+          <button class="btn btn-primary" onclick="guardarCfg()">💾 Guardar configuración</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+<script>
+const { ipcRenderer } = require('electron');
+let contactos = [];
+let ultimasMetricas = null;
+let vinculado = false;
+
+function escapeHtml(str) {
+  return String(str || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+}
+
+function toast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => t.classList.remove('show'), 2500);
+}
+
+function tab(id, btn) {
+  document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('sec-' + id).classList.add('active');
+  btn.classList.add('active');
+  const titles = {
+    inicio: 'Panel de Control',
+    contactos: 'Contactos',
+    metricas: 'Métricas y Reporte del Día',
+    config: 'Configuración'
+  };
+  document.getElementById('pageTitle').textContent = titles[id];
+
+  if (id === 'metricas') {
+    cargarMetricas();
+  }
+}
+
+async function cargarMetricas() {
+  const estado = document.getElementById('m-estado');
+  if (estado) estado.textContent = 'Cargando métricas desde Google Sheets...';
+  try {
+    const data = await ipcRenderer.invoke('obtener-metricas');
+    if (!data || data.status !== 'ok') {
+      throw new Error((data && data.message) || 'Error al leer Sheets');
+    }
+
+    ultimasMetricas = data;
+    const select = document.getElementById('m-fecha-select');
+    const prev = select ? select.value : '';
+
+    if (select) {
+      select.innerHTML = (data.dias || [])
+        .map(d => `<option value="${escapeHtml(d.fecha)}">${escapeHtml(d.fecha)}${d.fecha === data.hoy ? ' (Hoy)' : ''}</option>`)
+        .join('');
+      if (prev && data.dias.some(d => d.fecha === prev)) {
+        select.value = prev;
+      }
+    }
+
+    renderDiaSeleccionado();
+
+    const tbody = document.getElementById('tablaMetricasDias');
+    if (tbody) {
+      tbody.innerHTML = (data.dias || []).length
+        ? data.dias.map(d => `
+            <tr>
+              <td><strong>${escapeHtml(d.fecha)}</strong></td>
+              <td>${d.nuevas}</td>
+              <td>${d.arrasa}</td>
+              <td>${d.webinar}</td>
+              <td>${d.seguimientos}</td>
+              <td>${d.confArrasa}</td>
+              <td>${d.confWeb5}</td>
+            </tr>`).join('')
+        : '<tr><td colspan="7" class="empty-row">Sin datos todavía.</td></tr>';
+    }
+
+    if (estado) estado.textContent = `Actualizado (${data.totalHistorico} leads en total)`;
+  } catch (err) {
+    if (estado) estado.textContent = '⚠️ Error: ' + err.message;
+  }
+}
+
+function renderDiaSeleccionado() {
+  if (!ultimasMetricas || !ultimasMetricas.dias) return;
+  const select = document.getElementById('m-fecha-select');
+  const fechaSel = select ? select.value : '';
+  const d = ultimasMetricas.dias.find(x => x.fecha === fechaSel) || ultimasMetricas.dias[0];
+  if (!d) return;
+
+  const esHoy = d.fecha === ultimasMetricas.hoy;
+
+  document.getElementById('m-total-hoy').textContent = d.nuevas;
+  document.getElementById('m-total-hist').textContent = `Total histórico: ${ultimasMetricas.totalHistorico}`;
+  document.getElementById('m-arrasa').textContent = d.arrasa;
+  document.getElementById('m-webinar').textContent = d.webinar;
+
+  const segLabel = document.getElementById('m-seg-label');
+  const segValue = document.getElementById('m-seg-value');
+  const segPct = document.getElementById('m-seg-pct');
+
+  if (esHoy) {
+    segLabel.textContent = '3. Seguimientos vs. viejas';
+    segValue.innerHTML = `<span id="m-seg-hoy">${d.seguimientos}</span> / <span id="m-viejas">${ultimasMetricas.viejasPendientes}</span>`;
+    const pct = ultimasMetricas.viejasPendientes > 0
+      ? Math.round((d.seguimientos / ultimasMetricas.viejasPendientes) * 100)
+      : 0;
+    segPct.textContent = `${pct}% completado`;
+    segPct.className = 'metric-sub';
+  } else {
+    segLabel.textContent = '3. Seguimientos hechos ese día';
+    segValue.innerHTML = `<span id="m-seg-hoy">${d.seguimientos}</span>`;
+    segPct.textContent = 'Porcentaje disponible solo para hoy';
+    segPct.className = 'metric-sub muted';
+  }
+
+  document.getElementById('m-conf-arrasa').textContent = d.confArrasa;
+  document.getElementById('m-conf-webinar').textContent = d.confWeb5;
+}
+
+async function copiarReporte() {
+  if (!ultimasMetricas || !ultimasMetricas.dias) {
+    toast('Primero tocá "Actualizar" para cargar los datos.');
+    return;
+  }
+  const select = document.getElementById('m-fecha-select');
+  const fechaSel = select ? select.value : '';
+  const d = ultimasMetricas.dias.find(x => x.fecha === fechaSel) || ultimasMetricas.dias[0];
+  const esHoy = d.fecha === ultimasMetricas.hoy;
+
+  let lineaSeg;
+  if (esHoy) {
+    const pct = ultimasMetricas.viejasPendientes > 0
+      ? Math.round((d.seguimientos / ultimasMetricas.viejasPendientes) * 100)
+      : 0;
+    lineaSeg = `• Seguimientos hechos: ${d.seguimientos} / ${ultimasMetricas.viejasPendientes} viejas (${pct}%)\n`;
+  } else {
+    lineaSeg = `• Seguimientos hechos: ${d.seguimientos}\n`;
+  }
+
+  const texto =
+    `📊 Reporte diario - ${d.fecha}\n` +
+    `• Conversaciones nuevas: ${d.nuevas}\n` +
+    `• Proyectos: ARRASA: ${d.arrasa} | WEBINAR 5/01: ${d.webinar}\n` +
+    lineaSeg +
+    `• Confirmados ARRASA: ${d.confArrasa}\n` +
+    `• Confirmados WEBINAR 5/01: ${d.confWeb5}`;
+
+  try {
+    await navigator.clipboard.writeText(texto);
+    toast(`✅ Reporte del ${d.fecha} copiado`);
+  } catch (e) {
+    toast('⚠️ No se pudo copiar al portapapeles');
+  }
+}
+
+function filaHtml(c) {
+  const msg = escapeHtml(c.mensaje || '');
+  return `<tr><td>${escapeHtml(c.numero)}</td><td>${escapeHtml(c.nombre)}</td><td>${escapeHtml(c.fechaHora)}</td><td title="${msg}">${msg}</td></tr>`;
+}
+
+function renderTablas() {
+  const filtro = (document.getElementById('buscarContacto')?.value || '').trim().toLowerCase();
+  const filtrados = filtro
+    ? contactos.filter(c =>
+        String(c.nombre || '').toLowerCase().includes(filtro) ||
+        String(c.numero || '').toLowerCase().includes(filtro)
+      )
+    : contactos;
+
+  const countEl = document.getElementById('contactosCount');
+  if (countEl) countEl.textContent = filtrados.length;
+
+  document.getElementById('tablaTodos').innerHTML = filtrados.length
+    ? filtrados.map(filaHtml).join('')
+    : `<tr><td colspan="4" class="empty-row">${filtro ? 'Sin coincidencias para esa búsqueda.' : 'Sin registros todavía.'}</td></tr>`;
+
+  const recientes = contactos.slice(0, 6);
+  document.getElementById('tablaRecientes').innerHTML = recientes.length
+    ? recientes.map(filaHtml).join('')
+    : '<tr><td colspan="4" class="empty-row">Todavía no se registraron contactos en esta sesión.</td></tr>';
+}
+
+function addLog(texto) {
+  const box = document.getElementById('logBox');
+  const line = document.createElement('div');
+  line.className = 'log-line';
+  line.textContent = texto;
+  box.appendChild(line);
+  while (box.children.length > 300) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+async function cargarInicial() {
+  const cfg = await ipcRenderer.invoke('get-config');
+  document.getElementById('cfgUrl').value = cfg.webhookUrl || '';
+  document.getElementById('cfgHoras').value = cfg.horasAtras ?? 12;
+  contactos = await ipcRenderer.invoke('get-contactos');
+  renderTablas();
+}
+
+async function guardarCfg() {
+  const webhookUrl = document.getElementById('cfgUrl').value.trim();
+  const horasAtras = Number(document.getElementById('cfgHoras').value) || 0;
+  await ipcRenderer.invoke('save-config', { webhookUrl, horasAtras });
+  toast('💾 Configuración guardada');
+}
+
+async function pedirCodigo() {
+  const num = document.getElementById('inputNumVincular').value.trim();
+  if (!num) {
+    toast('Ingresá el número con código de país (ej: 5491112345678).');
+    return;
+  }
+  const box = document.getElementById('qrBox');
+  box.innerHTML = '<div class="qr-placeholder">Generando código de 8 dígitos...<br>(Puede tardar unos segundos)</div>';
+  try {
+    await ipcRenderer.invoke('vincular-por-numero', num);
+  } catch (err) {
+    box.innerHTML = `<div class="qr-placeholder" style="color:#ef4444;">${escapeHtml(err.message)}</div>`;
+  }
+}
+
+ipcRenderer.on('log', (e, texto) => addLog(texto));
+
+ipcRenderer.on('estado', (e, estado) => {
+  const map = { detenido: 'Detenido', conectando: 'Conectando...', qr: 'Esperando QR', conectado: 'Conectado' };
+  const label = map[estado] || estado;
+  document.getElementById('topStatus').textContent = label;
+  document.getElementById('sideStatus').textContent = label;
+  document.getElementById('topDot').className = 'dot ' + estado;
+  document.getElementById('sideDot').className = 'dot ' + estado;
+
+  const activo = ['conectando', 'qr', 'conectado'].includes(estado);
+  document.getElementById('btnIniciar').disabled = activo;
+  document.getElementById('btnDetener').disabled = !activo;
+
+  if (estado === 'conectado') {
+    vinculado = true;
+    document.getElementById('qrBox').innerHTML = '<div class="qr-placeholder" style="color:#00a884;"><b>✅ WhatsApp vinculado</b><br><br>Sesión activa en segundo plano (sin abrir Edge en pantalla).</div>';
+  }
+  if (estado === 'detenido' && vinculado) {
+    vinculado = false;
+    document.getElementById('qrBox').innerHTML = '<div class="qr-placeholder">Hacé clic en <b>Iniciar</b> para QR,<br>o ingresá el número abajo para recibir un código de 8 dígitos.</div>';
+  }
+});
+
+ipcRenderer.on('qr', (e, dataUrl) => {
+  const box = document.getElementById('qrBox');
+  if (dataUrl) {
+    box.innerHTML = `<img src="${dataUrl}" alt="QR WhatsApp"><div style="margin-top:10px;font-size:12px;color:#8696a0;">Escaneá con tu WhatsApp</div>`;
+  }
+});
+
+ipcRenderer.on('codigo-vinculacion', (e, code) => {
+  const formateado = code.length === 8 ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
+  const box = document.getElementById('qrBox');
+  box.innerHTML = `
+    <div style="text-align:center;">
+      <div style="font-size:12px; color:#8696a0; margin-bottom:8px;">Código para WhatsApp:</div>
+      <div style="font-size:26px; font-weight:700; letter-spacing:3px; color:#00a884; background:#111b21; padding:12px 16px; border-radius:10px; border:1px solid #2a3942; user-select:all;">${escapeHtml(formateado)}</div>
+      <div style="margin-top:10px; font-size:11.5px; color:#8696a0; line-height:1.4;">
+        En el celular: <b>Dispositivos vinculados → Vincular con el número de teléfono</b> e ingresá este código.
+      </div>
+    </div>`;
+});
+
+ipcRenderer.on('nuevo-contacto', (e, item) => {
+  contactos.unshift(item);
+  renderTablas();
+});
+
+cargarInicial();
+</script>
+</body>
+</html>
