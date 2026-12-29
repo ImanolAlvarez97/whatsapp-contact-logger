@@ -8,7 +8,10 @@ const { autoUpdater } = require('electron-updater');
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json');
 const DEFAULT_CONFIG = {
     webhookUrl: 'https://script.google.com/macros/s/AKfycbwW-hrsAvKkDQ4bEa3DdeECKH7QUzGP3fnxDErNOddtroJx-1Od2AfKf1QC-xfxel9I/exec',
-    horasAtras: 12
+    horasAtras: 12,
+    geminiApiKey: '',
+    geminiModel: 'gemini-2.5-flash',
+    promptVentas: 'Sos un setter de ventas cercano y profesional. Leé el historial de la conversación y redactá UNA sola respuesta corta (2 a 3 líneas máximo) en español rioplatense para avanzar al siguiente paso de la charla. No inventes precios ni enlaces. Devolvé únicamente el texto del mensaje listo para enviar.'
 };
 
 const WEBHOOK_TIMEOUT_MS = 30000; // Apps Script puede esperar hasta 20s por el LockService
@@ -458,5 +461,100 @@ ipcMain.handle('vincular-por-numero', async (e, numero) => {
     numeroVinculacion = limpio;
     await detenerBot();
     iniciarBot();
+    return true;
+});
+// Listar chats individuales recientes para la pestaña Borradores IA
+ipcMain.handle('obtener-chats', async (e, soloPendientes = false) => {
+    if (!client) throw new Error('El bot no está conectado a WhatsApp.');
+    const chats = await client.getChats();
+    const filtrados = [];
+
+    for (const chat of chats) {
+        if (chat.isGroup) continue;
+        const id = chat.id._serialized;
+        if (id === 'status@broadcast' || id.endsWith('@newsletter') || id.endsWith('@broadcast')) continue;
+        if (soloPendientes && chat.lastMessage && chat.lastMessage.fromMe) continue;
+
+        filtrados.push({
+            id,
+            nombre: chat.name || id.replace(/@c\.us|@lid/g, ''),
+            ultimoMensaje: (chat.lastMessage && chat.lastMessage.body) ? chat.lastMessage.body : '[Sin texto / multimedia]',
+            fromMe: Boolean(chat.lastMessage && chat.lastMessage.fromMe),
+            timestamp: chat.timestamp || 0
+        });
+    }
+
+    filtrados.sort((a, b) => b.timestamp - a.timestamp);
+    return filtrados.slice(0, 40);
+});
+
+// Traer los últimos 20 mensajes de un chat formateados como diálogo
+ipcMain.handle('obtener-mensajes-chat', async (e, chatId, limite = 20) => {
+    if (!client) throw new Error('El bot no está conectado a WhatsApp.');
+    const chat = await client.getChatById(chatId);
+    const msgs = await chat.fetchMessages({ limit: limite });
+
+    return msgs
+        .filter(m => m.body && m.body.trim())
+        .map(m => ({
+            fromMe: m.fromMe,
+            autor: m.fromMe ? 'Vos' : 'Lead',
+            texto: m.body.trim(),
+            timestamp: m.timestamp
+        }));
+});
+
+// Generar borrador usando Gemini API (con la key y el prompt de Configuración)
+ipcMain.handle('generar-borrador-ia', async (e, { historialTexto, promptPersonalizado }) => {
+    const cfg = leerConfig();
+    const apiKey = (cfg.geminiApiKey || '').trim();
+    if (!apiKey) {
+        throw new Error('Cargá tu API Key de Gemini en la pestaña Configuración.');
+    }
+
+    const model = (cfg.geminiModel || 'gemini-3.5-flash-lite').trim();
+    const instrucciones = (promptPersonalizado || cfg.promptVentas || DEFAULT_CONFIG.promptVentas).trim();
+
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const body = {
+        contents: [
+            {
+                parts: [
+                    {
+                        text: `${instrucciones}\n\n---\nHistorial de la conversación:\n${historialTexto}\n---\nRedactá la próxima respuesta:`
+                    }
+                ]
+            }
+        ],
+        generationConfig: {
+            temperature: 0.7,
+            maxOutputTokens: 300
+        }
+    };
+
+    const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(25000)
+    });
+
+    if (!res.ok) {
+        const errText = await res.text();
+        throw new Error(`Error Gemini (${res.status}): ${errText.slice(0, 180)}`);
+    }
+
+    const data = await res.json();
+    const borrador = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+    if (!borrador) throw new Error('Gemini no devolvió texto.');
+    return borrador.trim();
+});
+
+// Enviar el borrador directamente al chat desde la app
+ipcMain.handle('enviar-mensaje-chat', async (e, { chatId, texto }) => {
+    if (!client) throw new Error('El bot no está conectado a WhatsApp.');
+    if (!texto || !texto.trim()) throw new Error('El mensaje está vacío.');
+    await client.sendMessage(chatId, texto.trim());
+    log(`📤 Mensaje enviado por Borradores IA a ${chatId}`);
     return true;
 });
